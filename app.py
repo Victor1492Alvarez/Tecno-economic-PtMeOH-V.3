@@ -2324,7 +2324,15 @@ if profile_selection_ready and not case_build_errors:
         optimization_configuration.require_runtime_models = (
             require_runtime_models
         )
-
+        
+        import domain.data_models as _dm
+        st.write(
+        "DEBUG",
+        type(tea_configuration).__module__,
+        type(tea_configuration) is _dm.TEAInputs,
+        type(runner).__module__,
+        )
+        
         case = runner.build_case(
             scenario_name=scenario_name,
             electrolyzer_power_mw=electrolyzer_power_mw,
