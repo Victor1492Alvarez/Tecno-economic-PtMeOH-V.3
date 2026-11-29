@@ -216,7 +216,7 @@ class CO2FeedInputs:
     model_name: Optional[str] = None
 
     # Model output unit, not the H2 input unit.
-    output_unit: Literal["kg/h", "t/h", "kmol/h"] = "kg/h"
+    output_unit: Literal["kg/h", "t/h", "kmol/h", "mol/h"] = "kg/h"
 
     # Used only for stoichiometric estimation.
     kg_co2_per_kg_meoh: float = 1.375
