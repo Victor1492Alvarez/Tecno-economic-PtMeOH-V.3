@@ -147,13 +147,10 @@ class TechnoEconomics:
 
         settings = tea.capex
 
-        plant_cost = (
-            settings.reference_plant_cost_eur
-            * (
-                settings.design_meoh_capacity_t_per_h
-                / settings.reference_meoh_capacity_t_per_h
-            ) ** settings.scaling_exponent
-        )
+        capacity_scale = (
+            settings.design_meoh_capacity_t_per_h
+            / settings.reference_meoh_capacity_t_per_h
+        ) ** settings.scaling_exponent
 
         electrolyzer_cost = (
             self.case.electrolyzer.nominal_power_mw
@@ -175,12 +172,76 @@ class TechnoEconomics:
             else 0.0
         )
 
-        synthesis_cost = (
-            plant_cost
-            - electrolyzer_cost
-            - h2_storage_cost
-            - co2_storage_cost
+        reference_sizes = (
+            settings.reference_electrolyzer_power_mw,
+            settings.reference_h2_storage_capacity_kg,
+            settings.reference_co2_storage_capacity_kg,
         )
+
+        if all(size is not None for size in reference_sizes):
+            # Reference plant = synthesis + equipment at reference size.
+            # Only synthesis is scaled; candidate equipment is added as is.
+            co2_unit_cost = settings.co2_storage_eur_per_kg
+
+            if co2_unit_cost is None:
+                if settings.reference_co2_storage_capacity_kg > 0:
+                    raise ValueError(
+                        "CO2 storage cost [EUR/kg] is required when the "
+                        "reference CO2 storage capacity is greater than zero."
+                    )
+                co2_unit_cost = 0.0
+
+            reference_equipment_cost = (
+                settings.reference_electrolyzer_power_mw
+                * KW_PER_MW
+                * settings.electrolyzer_eur_per_kw
+                + settings.reference_h2_storage_capacity_kg
+                * settings.h2_storage_eur_per_kg
+                + settings.reference_co2_storage_capacity_kg
+                * co2_unit_cost
+            )
+
+            reference_synthesis_cost = (
+                settings.reference_plant_cost_eur
+                - reference_equipment_cost
+            )
+
+            if (
+                not isfinite(reference_synthesis_cost)
+                or reference_synthesis_cost < 0
+            ):
+                raise ValueError(
+                    "The reference plant cost is lower than the cost of "
+                    "its reference electrolyzer and storage. Review the "
+                    "reference plant cost, the reference equipment sizes, "
+                    "or the equipment unit costs."
+                )
+
+            synthesis_cost = reference_synthesis_cost * capacity_scale
+            plant_cost = (
+                synthesis_cost
+                + electrolyzer_cost
+                + h2_storage_cost
+                + co2_storage_cost
+            )
+        else:
+            # Previous logic: the scaled total already includes equipment.
+            plant_cost = settings.reference_plant_cost_eur * capacity_scale
+            synthesis_cost = (
+                plant_cost
+                - electrolyzer_cost
+                - h2_storage_cost
+                - co2_storage_cost
+            )
+
+            if synthesis_cost < 0:
+                raise ValueError(
+                    "The inclusive scaled plant CAPEX is lower than "
+                    "the sum of electrolyzer and storage costs. "
+                    "Review the reference plant cost, capacity basis, "
+                    "or equipment unit costs. Synthesis CAPEX will "
+                    "not be silently clipped to zero."
+                )
 
         if not all(
             isfinite(value)
@@ -194,15 +255,6 @@ class TechnoEconomics:
         ):
             raise ValueError(
                 "The CAPEX calculation produced non-finite values."
-            )
-
-        if synthesis_cost < 0:
-            raise ValueError(
-                "The inclusive scaled plant CAPEX is lower than "
-                "the sum of electrolyzer and storage costs. "
-                "Review the reference plant cost, capacity basis, "
-                "or equipment unit costs. Synthesis CAPEX will "
-                "not be silently clipped to zero."
             )
 
         breakdown = pd.DataFrame(
@@ -226,7 +278,7 @@ class TechnoEconomics:
             ]
         )
 
-        return float(plant_cost), breakdown
+        return float(plant_cost), breakdown    
 
     def compute_detailed(self, df: pd.DataFrame) -> TEAArtifacts:
         """Calculate detailed EUR economics from normalized simulation data."""
