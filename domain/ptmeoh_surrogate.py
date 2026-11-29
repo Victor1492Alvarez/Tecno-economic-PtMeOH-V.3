@@ -307,7 +307,7 @@ class MultiSurrogateManager:
             )
 
             try:
-                prediction_df = bundle.predict([model_input])
+                prediction_df = bundle.predict([physical_h2])
             except Exception as exc:
                 raise RuntimeError(
                     f"Prediction failed for model {name!r} "
