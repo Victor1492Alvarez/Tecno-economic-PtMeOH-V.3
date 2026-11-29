@@ -2325,13 +2325,18 @@ if profile_selection_ready and not case_build_errors:
             require_runtime_models
         )
         
-        import domain.data_models as _dm
+        # ---- DIAGNOSTICO TEMPORAL (borrar despues) ----
+        _runner_tea_cls = runner.build_case.__globals__["TEAInputs"]
+
         st.write(
-        "DEBUG",
-        type(tea_configuration).__module__,
-        type(tea_configuration) is _dm.TEAInputs,
-        type(runner).__module__,
+            "DEBUG runner usa la misma clase TEAInputs que la app:",
+            _runner_tea_cls is type(tea_configuration),
+            "| id runner:",
+            id(_runner_tea_cls),
+            "| id app:",
+            id(type(tea_configuration)),
         )
+        # ---- FIN DIAGNOSTICO ----
         
         case = runner.build_case(
             scenario_name=scenario_name,
