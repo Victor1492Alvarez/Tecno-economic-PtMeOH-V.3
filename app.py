@@ -2053,7 +2053,7 @@ with st.sidebar:
 
             co2_output_unit = st.selectbox(
                 "Fresh-CO2 model output unit",
-                ["kg/h", "t/h", "kmol/h"],
+                ["kg/h", "t/h", "kmol/h", "mol/h"],
                 disabled=co2_source != "surrogate",
             )
             allow_co2_fallback = st.checkbox(
