@@ -339,6 +339,44 @@ def inspect_tea_inputs(tea: TEAInputs) -> ValidationReport:
             "because CO2 storage is disabled."
         )
 
+    reference_sizes = {
+        "Reference electrolyzer power [MW]": (
+            capex.reference_electrolyzer_power_mw
+        ),
+        "Reference H2 storage capacity [kg]": (
+            capex.reference_h2_storage_capacity_kg
+        ),
+        "Reference CO2 storage capacity [kg]": (
+            capex.reference_co2_storage_capacity_kg
+        ),
+    }
+    missing_reference = [
+        label for label, value in reference_sizes.items() if value is None
+    ]
+
+    if len(missing_reference) == len(reference_sizes):
+        report.warnings.append(
+            "Reference equipment sizes are not defined. The reference "
+            "plant CAPEX is treated as a fixed scaled total, so changing "
+            "electrolyzer or storage size only redistributes it."
+        )
+    elif missing_reference:
+        report.errors.append(
+            "Reference equipment sizes must be defined together. "
+            "Missing: " + ", ".join(missing_reference) + "."
+        )
+    else:
+        for label, value in reference_sizes.items():
+            _nonnegative(report, label, value)
+
+        if capex.reference_equipment_source not in {
+            "manual",
+            "derived_from_base_case",
+        }:
+            report.errors.append(
+                "Reference equipment source must be 'manual' or "
+                "'derived_from_base_case'."
+            )
     opex = tea.opex
 
     for label, value in [
