@@ -2057,6 +2057,16 @@ with st.sidebar:
                         if co2_storage_enabled
                         else None
                     ),
+                    reference_electrolyzer_power_mw=(
+                        reference_electrolyzer_power_mw
+                    ),
+                    reference_h2_storage_capacity_kg=(
+                        reference_h2_storage_kg
+                    ),
+                    reference_co2_storage_capacity_kg=(
+                        reference_co2_storage_kg
+                    ),
+                    reference_equipment_source=reference_equipment_source,
                 ),
                 opex=TEAOpexInputs(
                     **{
