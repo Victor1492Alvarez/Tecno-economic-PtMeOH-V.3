@@ -926,6 +926,14 @@ class TechnoEconomics:
                 "annual_capex_taxes_counted_once": True,
                 "depreciation_is_cash_expenditure": False,
                 "plant_capex_is_inclusive": True,
+                "capex_reference_decomposed": all(
+                    value is not None
+                    for value in (
+                        tea.capex.reference_electrolyzer_power_mw,
+                        tea.capex.reference_h2_storage_capacity_kg,
+                        tea.capex.reference_co2_storage_capacity_kg,
+                    )
+                ),
                 "residual_value_eur": 0.0,
                 "replacement_investment_eur": 0.0,
                 "annual_production_repeated_over_project": True,
