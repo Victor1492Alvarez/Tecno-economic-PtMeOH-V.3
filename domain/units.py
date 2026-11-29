@@ -243,7 +243,7 @@ def mass_flow_to_kg_per_h(
     if not isinstance(unit, str):
         raise ValueError("The mass-flow unit must be a string.")
 
-    normalized_unit = unit.strip().lower()
+    normalized_unit = unit.strip().lower().replace(" ", "").replace("/hr", "/h")
 
     if normalized_unit == "kg/h":
         return _scale(values, 1.0)
