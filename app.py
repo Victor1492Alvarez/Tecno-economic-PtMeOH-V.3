@@ -1841,11 +1841,105 @@ with st.sidebar:
                 disabled=not co2_storage_enabled,
             )
 
+            st.markdown("**Reference-plant equipment basis**")
+
+            use_reference_equipment = st.checkbox(
+                "Define reference-plant equipment sizes",
+                value=False,
+                help=(
+                    "When enabled, the reference total plant cost is "
+                    "split into synthesis, electrolyzer, H2 storage and "
+                    "CO2 storage at reference size. Only synthesis is "
+                    "scaled by capacity. The electrolyzer and storage of "
+                    "each evaluated design are then added at their own "
+                    "size, so CAPEX changes with them. When disabled, the "
+                    "previous fixed inclusive-total logic is used."
+                ),
+            )
+
+            reference_electrolyzer_power_mw = None
+            reference_h2_storage_kg = None
+            reference_co2_storage_kg = None
+            reference_equipment_source = "not_set"
+
+            if use_reference_equipment:
+                reference_electrolyzer_power_mw = st.number_input(
+                    "Reference electrolyzer power [MW]",
+                    min_value=0.001,
+                    value=82.0,
+                    step=1.0,
+                    format="%.3f",
+                    help=(
+                        "Electrolyzer power of the plant that the reference "
+                        "total plant cost describes. Enter the value from "
+                        "the cited source. 82 MW is only the initial "
+                        "widget value."
+                    ),
+                )
+
+                reference_storage_mode = st.radio(
+                    "Reference H2 and CO2 storage",
+                    [
+                        "Scale from current inputs",
+                        "Enter manually",
+                    ],
+                    horizontal=True,
+                )
+
+                if reference_storage_mode == "Scale from current inputs":
+                    if reference_capacity > 0 and design_capacity > 0:
+                        reference_scale = (
+                            reference_capacity / design_capacity
+                        ) ** scaling_exponent
+                        reference_h2_storage_kg = float(
+                            storage_kg_h2 * reference_scale
+                        )
+                        reference_co2_storage_kg = float(
+                            co2_storage_capacity * reference_scale
+                        )
+                        reference_equipment_source = (
+                            "derived_from_base_case"
+                        )
+                        st.caption(
+                            f"Reference H2 storage: "
+                            f"{reference_h2_storage_kg:,.0f} kg. "
+                            f"Reference CO2 storage: "
+                            f"{reference_co2_storage_kg:,.0f} kg. "
+                            f"Scaled from the entered capacities with "
+                            f"(reference / design capacity)"
+                            f"^{scaling_exponent:g} = "
+                            f"{reference_scale:.4f}, even if H2 or CO2 "
+                            f"storage is switched off in the design. "
+                            f"They stay fixed during optimization and "
+                            f"sensitivity runs."
+                        )
+                    else:
+                        st.warning(
+                            "Enter positive reference and design MeOH "
+                            "capacities to scale the reference storage."
+                        )
+                else:
+                    reference_h2_storage_kg = st.number_input(
+                        "Reference H2 storage capacity [kg H2]",
+                        min_value=0.0,
+                        value=0.0,
+                        step=100.0,
+                    )
+                    reference_co2_storage_kg = st.number_input(
+                        "Reference CO2 storage capacity [kg CO2]",
+                        min_value=0.0,
+                        value=0.0,
+                        step=100.0,
+                    )
+                    reference_equipment_source = "manual"
+
             st.caption(
-                "Scaled CAPEX already includes all four components. "
-                "Methanol synthesis is the residual after subtracting "
-                "electrolyzer and enabled storage costs. "
-                "A negative residual is an input inconsistency."
+                "With reference equipment sizes defined, only the "
+                "synthesis share of the reference cost is scaled and the "
+                "electrolyzer and storage of each design are added on "
+                "top. Without them, the scaled total is fixed and "
+                "synthesis is the residual after subtracting the "
+                "electrolyzer and enabled storage costs."
             )
 
         with st.expander("Utilities and coproduct assumptions", expanded=False):
