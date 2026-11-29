@@ -501,7 +501,7 @@ def inspect_tea_inputs(tea: TEAInputs) -> ValidationReport:
         report,
         "CO2 model output unit",
         co2.output_unit,
-        ("kg/h", "t/h", "kmol/h"),
+        ("kg/h", "t/h", "kmol/h", "mol/h"),
     )
 
     if co2.source == "surrogate":
