@@ -128,6 +128,19 @@ class TEACapexInputs:
     co2_storage_capacity_kg: float = 0.0
     co2_storage_eur_per_kg: Optional[float] = None
 
+    # Optional reference-plant equipment basis.
+    # When all three sizes are set, reference_plant_cost_eur is read as:
+    # synthesis + reference electrolyzer + reference H2 storage
+    # + reference CO2 storage. Only the synthesis part is scaled by
+    # capacity. Candidate equipment is then added at its own size.
+    # These values must stay fixed in optimization and sensitivity runs.
+    # If any is None, the previous inclusive-plant logic is used.
+reference_electrolyzer_power_mw: Optional[float] = None
+reference_h2_storage_capacity_kg: Optional[float] = None
+reference_co2_storage_capacity_kg: Optional[float] = None
+
+    # "manual" or "derived_from_base_case"; kept for traceability.
+reference_equipment_source: str = "not_set"
 
 @dataclass
 class TEAOpexInputs:
