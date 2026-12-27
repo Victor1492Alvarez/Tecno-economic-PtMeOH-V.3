@@ -41,8 +41,11 @@ class SimulationEngine:
     Raw surrogate predictions are retained separately from operational
     quantities. Operational process outputs are zero when H2 feed is zero.
 
-    Electrical deficits and unconverged iterations are reported.
-    They are not interpreted as implicit electricity imports.
+    Electricity supply: the renewable profile is used first. Any internal
+    demand (electrolyzer, compressors, HX3) that the profile cannot cover
+    is imported from an always-available grid. The grid energy is reported
+    in "grid_power_mw"; "power_deficit_mw" is therefore always zero.
+    Unconverged iterations are reported.
     """
 
     def __init__(self, project_root: Path):
@@ -269,10 +272,11 @@ class SimulationEngine:
                     f"the historical {expected_unit} convention "
                     "was assumed. Verify before technical use."
                 )
+
             if unit.lower().replace(" ", "") in {"mol/h", "mol/hr"}:
                 value = value / 1000.0
                 unit = "kmol/h"
-            
+
             return value, unit
 
         def power_w(name: str, signed: bool = False) -> float:
@@ -473,6 +477,49 @@ class SimulationEngine:
         return result, messages
 
     @staticmethod
+    def _power_for_target_h2(
+        electrolyzer: ElectrolyzerModel,
+        target_h2_kg_per_h: float,
+        nominal_power_mw: float,
+        specific_energy_kwh_per_kg_h2: float,
+    ) -> float:
+        """Smallest electrolyzer power that delivers the H2 target."""
+
+        if (
+            not isfinite(target_h2_kg_per_h)
+            or target_h2_kg_per_h <= 0.0
+        ):
+            return 0.0
+
+        power = min(
+            target_h2_kg_per_h
+            * specific_energy_kwh_per_kg_h2
+            / 1000.0,
+            nominal_power_mw,
+        )
+
+        for _ in range(30):
+            produced = float(
+                electrolyzer.step(power).h2_produced_kg_per_h
+            )
+
+            if (
+                produced >= target_h2_kg_per_h * (1.0 - 1e-9)
+                or power >= nominal_power_mw * (1.0 - 1e-12)
+            ):
+                break
+
+            if produced <= 0.0:
+                power = min(power * 1.1, nominal_power_mw)
+            else:
+                power = min(
+                    power * target_h2_kg_per_h / produced,
+                    nominal_power_mw,
+                )
+
+        return power
+
+    @staticmethod
     def _profile_fingerprint(profile: pd.DataFrame) -> str:
         digest = hashlib.sha256()
         digest.update(
@@ -587,6 +634,16 @@ class SimulationEngine:
 
         initial_inventory = storage.soc_kg_h2
 
+        # Grid backup: the electrolyzer is always offered at least the
+        # power needed for the H2 target. Renewable power is used first;
+        # the difference is imported from the grid.
+        grid_backed_power_mw = self._power_for_target_h2(
+            electrolyzer,
+            float(case.ptmeoh.target_h2_feed_kg_per_h),
+            float(case.electrolyzer.nominal_power_mw),
+            float(case.electrolyzer.specific_energy_kwh_per_kg_h2),
+        )
+
         manager, model_fingerprint = self._get_surrogates(
             case.ptmeoh.surrogate_library,
             require_runtime=case.optimization.require_runtime_models,
@@ -639,7 +696,10 @@ class SimulationEngine:
 
             for iteration in range(1, max_power_iterations + 1):
                 el_state = electrolyzer.step(
-                    max(renewable_mw - auxiliary_guess_mw, 0.0)
+                    max(
+                        renewable_mw - auxiliary_guess_mw,
+                        grid_backed_power_mw,
+                    )
                 )
 
                 dispatch = self._dispatch_h2(
@@ -695,10 +755,14 @@ class SimulationEngine:
                 renewable_mw,
                 total_internal_mw,
             )
-            deficit_mw = max(
+
+            # The grid covers whatever the renewable profile cannot.
+            grid_mw = max(
                 total_internal_mw - renewable_mw,
                 0.0,
             )
+            deficit_mw = 0.0
+
             curtailed_mw = max(
                 renewable_mw - total_internal_mw,
                 0.0,
@@ -713,6 +777,7 @@ class SimulationEngine:
                 ),
                 "total_internal_power_mw": total_internal_mw,
                 "power_deficit_mw": deficit_mw,
+                "grid_power_mw": grid_mw,
                 "curtailed_power_mw": curtailed_mw,
                 "module_count_online": el_state.module_count_online,
                 "online_module_load_fraction": (
@@ -939,6 +1004,18 @@ class SimulationEngine:
                 "annual_power_deficit_mwh": annual_total(
                     "power_deficit_mw"
                 ),
+                "annual_grid_electricity_mwh": annual_total(
+                    "grid_power_mw"
+                ),
+                "annual_renewable_electricity_mwh": annual_total(
+                    "renewable_used_mw"
+                ),
+                "renewable_share_of_electricity": (
+                    period_total("renewable_used_mw")
+                    / period_total("total_internal_power_mw")
+                    if period_total("total_internal_power_mw") > 0
+                    else 0.0
+                ),
                 "surrogate_out_of_domain_fraction": float(
                     (df["surrogate_input_outside_count"] > 0).mean()
                 ),
@@ -1008,6 +1085,13 @@ class SimulationEngine:
                 "The electrical coupling did not converge in some "
                 "time steps. Their final evaluated states are retained "
                 "and flagged; they are not validated operating points."
+            )
+
+        if kpis["annual_grid_electricity_mwh"] > 0:
+            warning_set.add(
+                "GRID SUPPLY ASSUMED: electricity not covered by the "
+                "renewable profile is imported from an always-available "
+                "grid at the same electricity price."
             )
 
         if kpis["power_deficit_mwh"] > 1e-6:
@@ -1142,6 +1226,7 @@ class SimulationEngine:
                 "power_tolerance_mw": power_tolerance_mw,
                 "storage_losses_modeled": False,
                 "cyclic_inventory_enforced": False,
+                "grid_supply_assumed": True,
                 "process_shutdown_policy": (
                     "zero operational process outputs at zero H2 feed; "
                     "raw model predictions retained"
