@@ -3152,6 +3152,163 @@ def aggregate_process_window(
 
     return pd.DataFrame(output)
 
+def render_monthly_meoh_energy_mix(
+    result: SimulationArtifacts,
+    key_prefix: str,
+) -> None:
+    frame = result.time_series
+    required = [
+        "timestamp",
+        "methanol_t_per_h",
+        "renewable_used_mw",
+        "total_internal_power_mw",
+    ]
+    missing = [c for c in required if c not in frame.columns]
+
+    if frame.empty or missing:
+        st.info(
+            "The monthly methanol and electricity-mix chart needs: "
+            + ", ".join(required)
+            + "."
+        )
+        return
+
+    try:
+        step_h = result_time_step_h(result)
+        data = frame[required].copy()
+        data["timestamp"] = pd.to_datetime(
+            data["timestamp"], errors="raise"
+        )
+        for column in required[1:]:
+            data[column] = pd.to_numeric(data[column], errors="raise")
+    except (TypeError, ValueError) as exc:
+        st.warning(f"Monthly chart unavailable: {exc}")
+        return
+
+    data = data.sort_values("timestamp").reset_index(drop=True)
+    interval = pd.Timedelta(hours=step_h)
+    records = []
+
+    for row in data.itertuples(index=False):
+        left = row.timestamp
+        end = left + interval
+
+        while left < end:
+            month_start = left.normalize().replace(day=1)
+            right = min(end, month_start + pd.offsets.MonthBegin(1))
+            hours = (right - left).total_seconds() / 3600.0
+            records.append(
+                {
+                    "month": month_start,
+                    "meoh_t": hours * row.methanol_t_per_h,
+                    "renewable_mwh": hours * row.renewable_used_mw,
+                    "total_mwh": hours * row.total_internal_power_mw,
+                }
+            )
+            left = right
+
+    monthly = (
+        pd.DataFrame(records)
+        .groupby("month", sort=True)
+        .sum()
+        .reset_index()
+    )
+    monthly["grid_mwh"] = (
+        monthly["total_mwh"] - monthly["renewable_mwh"]
+    ).clip(lower=0.0)
+    total = monthly["renewable_mwh"] + monthly["grid_mwh"]
+    monthly["renewable_pct"] = np.where(
+        total > 0,
+        100.0 * monthly["renewable_mwh"] / total.where(total > 0, 1.0),
+        np.nan,
+    )
+    monthly["grid_pct"] = np.where(
+        total > 0, 100.0 - monthly["renewable_pct"], np.nan
+    )
+    labels = monthly["month"].dt.strftime("%Y-%m")
+
+    figure = make_subplots(specs=[[{"secondary_y": True}]])
+    figure.add_trace(
+        go.Bar(
+            x=labels,
+            y=monthly["renewable_pct"],
+            name="Renewable energy [%]",
+            marker_color=PALETTE["green"],
+            text=monthly["renewable_pct"].round(1).astype(str) + "%",
+            textposition="inside",
+            customdata=monthly[["renewable_mwh"]].to_numpy(),
+            hovertemplate=(
+                "%{x}<br>Renewable: %{y:.1f} %"
+                "<br>%{customdata[0]:,.1f} MWh<extra></extra>"
+            ),
+        ),
+        secondary_y=False,
+    )
+    figure.add_trace(
+        go.Bar(
+            x=labels,
+            y=monthly["grid_pct"],
+            name="Non-renewable (grid) energy [%]",
+            marker_color="#d0d5d8",
+            text=monthly["grid_pct"].round(1).astype(str) + "%",
+            textposition="inside",
+            customdata=monthly[["grid_mwh"]].to_numpy(),
+            hovertemplate=(
+                "%{x}<br>Grid: %{y:.1f} %"
+                "<br>%{customdata[0]:,.1f} MWh<extra></extra>"
+            ),
+        ),
+        secondary_y=False,
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=labels,
+            y=monthly["meoh_t"],
+            mode="lines+markers",
+            name="MeOH production [t/month]",
+            line=dict(color=PALETTE["orange"], width=3),
+            marker=dict(
+                size=8,
+                color=PALETTE["orange"],
+                line=dict(color="white", width=1.5),
+            ),
+            hovertemplate="%{x}<br>MeOH: %{y:,.1f} t<extra></extra>",
+        ),
+        secondary_y=True,
+    )
+
+    peak = float(monthly["meoh_t"].max())
+    figure.update_yaxes(
+        title_text="Share of electricity [%]",
+        range=[0, 100],
+        secondary_y=False,
+    )
+    figure.update_yaxes(
+        title_text="MeOH [t per month]",
+        range=[0, peak * 1.15 if peak > 0 else 1.0],
+        showgrid=False,
+        secondary_y=True,
+    )
+    figure.update_layout(
+        title="Monthly methanol production and electricity mix",
+        barmode="stack",
+        paper_bgcolor=PALETTE["bg"],
+        plot_bgcolor="white",
+        font=dict(color=PALETTE["dark"]),
+        hovermode="x unified",
+        legend=dict(orientation="h"),
+    )
+
+    st.plotly_chart(
+        figure,
+        use_container_width=True,
+        key=f"{key_prefix}_monthly_meoh_mix",
+    )
+    st.caption(
+        "Each bar sums to 100 % of the electricity consumed in the month "
+        "(electrolyzer, compressors and HX3). Months and tonnes are from "
+        "the simulated profile and are not annualized."
+    )
 
 def render_process_views(
     result: SimulationArtifacts,
@@ -4141,3 +4298,4 @@ with tab4:
 
 
 # End of app.py — Part 3 of 3.
+
