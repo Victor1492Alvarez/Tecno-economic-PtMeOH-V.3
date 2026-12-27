@@ -3935,6 +3935,7 @@ with tab2:
             simulation,
             key_prefix="base",
         )
+        render_monthly_meoh_energy_mix(simulation, key_prefix="base")
         render_simulation_downloads(
             simulation,
             key_prefix="base",
