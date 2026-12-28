@@ -83,6 +83,9 @@ class OptimizationInputs:
 
     # The new TEA can optimize gross cost or cost net of coproduct revenue.
     lcomeoh_basis: Literal["gross", "net"] = "gross"
+    # True: the grid covers any demand the renewable profile cannot.
+    # False: renewable-only operation with reported electricity deficits.
+    grid_supply_enabled: bool = True
 
 
 # ---------------------------------------------------------------------
