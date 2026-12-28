@@ -64,7 +64,6 @@ st.set_page_config(
     layout="wide",
 )
 
-st.sidebar.warning("PRUEBA: archivo correcto")
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 PERSIST_ROOT = PROJECT_ROOT / "user_data"
@@ -524,7 +523,7 @@ def install_model_zip(
                     )
                 ):
                     continue
-                    
+
                 if Path(filename).suffix.lower() not in allowed_suffixes:
                     ignored_files.append(filename)
                     continue
@@ -622,7 +621,7 @@ def install_model_zip(
                 json_text(metadata_payload),
                 encoding="utf-8",
             )
-         
+
         if persist_enabled:
             archive_digest = hashlib.sha256(
                 archive_bytes
@@ -1224,6 +1223,7 @@ with st.sidebar:
     )
 
     renewable_peak_power_mw = 145.0
+    synthetic_daily_resolution = False
 
     if profile_source == "Synthetic default profile":
         renewable_peak_power_mw = st.number_input(
@@ -1231,11 +1231,23 @@ with st.sidebar:
             min_value=0.001,
             value=145.0,
             step=1.0,
+        )
+
+        synthetic_daily_resolution = st.checkbox(
+            "Simulate the synthetic profile with 365 daily steps",
+            value=False,
+            help=(
+                "Aggregates the synthetic hourly profile to daily mean "
+                "power (24 h steps). Daily energy is preserved; intraday "
+                "variability is not represented. Faster optimization."
+            ),
+        )
 
         profile_selection_token = content_signature(
             {
                 "source": "synthetic",
                 "peak_mw": renewable_peak_power_mw,
+                "daily": synthetic_daily_resolution,
             }
         )
 
@@ -1639,7 +1651,7 @@ with st.sidebar:
                 output_unit_choice = None
 
             unit_choice = output_unit_choice
-            
+
             model_zip = st.file_uploader(
                 "Model ZIP",
                 type=["zip"],
@@ -2332,7 +2344,7 @@ if profile_selection_ready and not case_build_errors:
             require_runtime_models
         )
         optimization_configuration.grid_supply_enabled = grid_supply_enabled
-        
+
         # ---- DIAGNOSTICO TEMPORAL (borrar despues) ----
         _runner_tea_cls = runner.build_case.__globals__["TEAInputs"]
 
@@ -2345,7 +2357,7 @@ if profile_selection_ready and not case_build_errors:
             id(type(tea_configuration)),
         )
         # ---- FIN DIAGNOSTICO ----
-        
+
         case = runner.build_case(
             scenario_name=scenario_name,
             electrolyzer_power_mw=electrolyzer_power_mw,
@@ -4315,4 +4327,3 @@ with tab4:
 
 
 # End of app.py — Part 3 of 3.
-
