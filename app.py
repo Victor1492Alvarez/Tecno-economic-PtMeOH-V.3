@@ -64,7 +64,7 @@ st.set_page_config(
     layout="wide",
 )
 
-
+st.sidebar.warning("PRUEBA: archivo correcto")
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 PERSIST_ROOT = PROJECT_ROOT / "user_data"
