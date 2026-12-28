@@ -637,11 +637,18 @@ class SimulationEngine:
         # Grid backup: the electrolyzer is always offered at least the
         # power needed for the H2 target. Renewable power is used first;
         # the difference is imported from the grid.
-        grid_backed_power_mw = self._power_for_target_h2(
-            electrolyzer,
-            float(case.ptmeoh.target_h2_feed_kg_per_h),
-            float(case.electrolyzer.nominal_power_mw),
-            float(case.electrolyzer.specific_energy_kwh_per_kg_h2),
+        grid_enabled = bool(
+            getattr(case.optimization, "grid_supply_enabled", True)
+        )
+        grid_backed_power_mw = (
+            self._power_for_target_h2(
+                electrolyzer,
+                float(case.ptmeoh.target_h2_feed_kg_per_h),
+                float(case.electrolyzer.nominal_power_mw),
+                float(case.electrolyzer.specific_energy_kwh_per_kg_h2),
+            )
+            if grid_enabled
+            else 0.0
         )
 
         manager, model_fingerprint = self._get_surrogates(
