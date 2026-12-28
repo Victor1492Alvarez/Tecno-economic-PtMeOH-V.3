@@ -2324,6 +2324,7 @@ if profile_selection_ready and not case_build_errors:
         optimization_configuration.require_runtime_models = (
             require_runtime_models
         )
+        optimization_configuration.grid_supply_enabled = grid_supply_enabled
         
         # ---- DIAGNOSTICO TEMPORAL (borrar despues) ----
         _runner_tea_cls = runner.build_case.__globals__["TEAInputs"]
