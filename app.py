@@ -2368,6 +2368,14 @@ if profile_selection_ready and not case_build_errors:
             # Uploaded/saved profiles were normalized above.
             # Preserve their effective interval here.
             expand_daily_to_hourly=False,
+            time_step_h=(
+                24.0
+                if (
+                    profile_source == "Synthetic default profile"
+                    and synthetic_daily_resolution
+                )
+                else None
+            ),
             initial_soc_fraction=initial_soc_fraction,
             max_charge_kg_per_h=max_charge_rate,
             max_discharge_kg_per_h=max_discharge_rate,
