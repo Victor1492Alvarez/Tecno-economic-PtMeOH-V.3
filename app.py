@@ -1132,7 +1132,15 @@ with st.sidebar:
         value=2200.0,
         step=10.0,
     )
-
+    grid_supply_enabled = st.checkbox(
+        "Grid supplies demand not covered by the renewable profile",
+        value=True,
+        help=(
+            "On: the electrolyzer runs to meet the H2 target and the "
+            "grid covers the difference. Off: renewable-only operation; "
+            "any shortfall is reported as an electricity deficit."
+        ),
+    )
     with st.expander("Operating assumptions", expanded=False):
         min_load_fraction = st.number_input(
             "Minimum load per online module [%]",
