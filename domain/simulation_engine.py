@@ -1239,7 +1239,7 @@ class SimulationEngine:
                 "power_tolerance_mw": power_tolerance_mw,
                 "storage_losses_modeled": False,
                 "cyclic_inventory_enforced": False,
-                "grid_supply_assumed": True,
+                "grid_supply_assumed": grid_enabled,
                 "process_shutdown_policy": (
                     "zero operational process outputs at zero H2 feed; "
                     "raw model predictions retained"
