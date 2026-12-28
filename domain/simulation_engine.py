@@ -764,11 +764,17 @@ class SimulationEngine:
             )
 
             # The grid covers whatever the renewable profile cannot.
-            grid_mw = max(
+            shortfall_mw = max(
                 total_internal_mw - renewable_mw,
                 0.0,
             )
-            deficit_mw = 0.0
+
+            if grid_enabled:
+                grid_mw = shortfall_mw
+                deficit_mw = 0.0
+            else:
+                grid_mw = 0.0
+                deficit_mw = shortfall_mw
 
             curtailed_mw = max(
                 renewable_mw - total_internal_mw,
