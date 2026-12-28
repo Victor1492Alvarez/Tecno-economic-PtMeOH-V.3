@@ -33,6 +33,10 @@ from infrastructure.model_registry import ModelRegistry
 
 ProgressCallback = Callable[[str, int, int], None] | None
 
+# Compressor C3 fallback: when its surrogate predicts a negative
+# electrical consumption, this value [W] is used instead (negligible).
+C3_NEGATIVE_FALLBACK_W = 0.0
+
 
 class SimulationEngine:
     """
@@ -279,7 +283,11 @@ class SimulationEngine:
 
             return value, unit
 
-        def power_w(name: str, signed: bool = False) -> float:
+        def power_w(
+            name: str,
+            signed: bool = False,
+            negative_fallback_w: float | None = None,
+        ) -> float:
             value, unit = raw(name, "W")
             factors = {
                 "w": 1.0,
@@ -296,10 +304,20 @@ class SimulationEngine:
             converted = value * factors[normalized]
 
             if not signed and converted < 0 and process_on:
-                raise ValueError(
-                    f"{name}: negative electrical consumption "
-                    "cannot be used in the operating balance."
+                if negative_fallback_w is None:
+                    raise ValueError(
+                        f"{name}: negative electrical consumption "
+                        "cannot be used in the operating balance."
+                    )
+
+                messages.add(
+                    f"{name}: the surrogate predicted a negative "
+                    "electrical consumption in some time steps. An "
+                    "internal fallback set it to "
+                    f"{negative_fallback_w:g} W (negligible) in the "
+                    "operating balance. Review the model range."
                 )
+                converted = negative_fallback_w
 
             return converted if process_on else 0.0
 
@@ -328,7 +346,12 @@ class SimulationEngine:
         result: dict[str, float] = {}
 
         for number in (1, 2, 3):
-            value_w = power_w(f"Model_Power_C{number}_Watt")
+            value_w = power_w(
+                f"Model_Power_C{number}_Watt",
+                negative_fallback_w=(
+                    C3_NEGATIVE_FALLBACK_W if number == 3 else None
+                ),
+            )
             result[f"power_c{number}_w"] = value_w
             result[f"power_c{number}_mw"] = value_w / 1_000_000.0
 
