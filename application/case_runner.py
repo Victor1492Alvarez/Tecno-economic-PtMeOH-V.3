@@ -195,6 +195,9 @@ class CaseRunner:
 
         tea_inputs=None selects the previous USD methodology.
         Passing TEAInputs selects the new EUR methodology.
+
+        For the synthetic default profile (renewable_profile_df=None),
+        time_step_h may be 1.0 (hourly, default) or 24.0 (daily means).
         """
 
         if scenario_name not in self.scenario_config:
@@ -327,12 +330,19 @@ class CaseRunner:
         upstream_meta = deepcopy(profile_meta or {})
 
         if renewable_profile_df is None:
-            if declared_step is not None and abs(
-                declared_step - 1.0
-            ) > 1e-8:
+            daily_synthetic = (
+                declared_step is not None
+                and abs(declared_step - 24.0) <= 1e-8
+            )
+
+            if (
+                declared_step is not None
+                and abs(declared_step - 1.0) > 1e-8
+                and not daily_synthetic
+            ):
                 raise ValueError(
-                    "The synthetic default profile is hourly. "
-                    "Its time step must be one hour."
+                    "The synthetic default profile can be simulated "
+                    "hourly (1 h) or as daily means (24 h)."
                 )
 
             peak = self._number(
@@ -343,14 +353,41 @@ class CaseRunner:
             profile = build_default_hourly_profile(
                 peak_power_mw=peak,
             )
+            hourly_rows = len(profile)
+            synthetic_step_h = 1.0
+
+            if daily_synthetic:
+                day = profile["timestamp"].dt.normalize()
+
+                if not (profile.groupby(day).size() == 24).all():
+                    raise ValueError(
+                        "The synthetic profile cannot be aggregated "
+                        "to daily means because some days do not "
+                        "contain 24 hourly records."
+                    )
+
+                profile = (
+                    profile.groupby(day, sort=True)[
+                        "renewable_power_mw"
+                    ]
+                    .mean()
+                    .rename_axis("timestamp")
+                    .reset_index()
+                )
+                synthetic_step_h = 24.0
+
             effective_meta = infer_profile_meta_from_normalized(
                 df=profile,
-                source_name="default_synthetic_profile",
+                source_name=(
+                    "default_synthetic_profile_daily_mean"
+                    if daily_synthetic
+                    else "default_synthetic_profile"
+                ),
                 source_kind="synthetic",
-                raw_rows=len(profile),
+                raw_rows=hourly_rows,
                 unit_mode="MW",
                 expanded_to_hourly=False,
-                time_step_h=1.0,
+                time_step_h=synthetic_step_h,
             )
 
         else:
