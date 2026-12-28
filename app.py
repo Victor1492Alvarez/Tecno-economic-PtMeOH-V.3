@@ -1231,7 +1231,6 @@ with st.sidebar:
             min_value=0.001,
             value=145.0,
             step=1.0,
-        )
 
         profile_selection_token = content_signature(
             {
